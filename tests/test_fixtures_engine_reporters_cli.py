@@ -13,6 +13,7 @@ from tool_call_replay_harness.errors import ConfigError, FixtureError
 from tool_call_replay_harness.fixtures import FixtureSet, load_fixtures
 from tool_call_replay_harness.models import ToolCall
 from tool_call_replay_harness.reporters import render_junit, render_json, render_markdown
+from tool_call_replay_harness.scaffold import scaffold_from_transcript
 
 
 class ProjectTests(unittest.TestCase):
@@ -186,6 +187,27 @@ class ProjectTests(unittest.TestCase):
             code = main(["inspect", transcript])
         self.assertEqual(code, 0)
         self.assertIn("search", out.getvalue())
+
+    def test_scaffold_generates_runnable_contract(self):
+        transcript = self.sample_transcript()
+        created = scaffold_from_transcript(transcript, str(self.root / "replay"), "sample-contract")
+
+        self.assertTrue(Path(created["config"]).exists())
+        self.assertTrue(Path(created["fixtures"]).exists())
+        self.assertTrue(Path(created["readme"]).exists())
+        result = ReplayHarness(load_config(created["config"])).run()
+        self.assertTrue(result.passed)
+
+    def test_cli_scaffold_generates_json_response(self):
+        transcript = self.sample_transcript()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main(["scaffold", transcript, "--output-dir", str(self.root / "generated"), "--name", "cli-contract"])
+
+        self.assertEqual(code, 0)
+        payload = json.loads(out.getvalue())
+        self.assertTrue(Path(payload["config"]).exists())
+        self.assertEqual(main(["run", "-c", payload["config"], "--no-summary"]), 0)
 
     def test_cli_missing_transcript_exit_two(self):
         self.assertEqual(main(["run", "--no-summary"]), 2)

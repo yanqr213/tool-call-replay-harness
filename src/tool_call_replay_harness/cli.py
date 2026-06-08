@@ -9,6 +9,7 @@ from .config import load_config, validate_config
 from .engine import ReplayHarness, config_from_args, run_from_config
 from .errors import HarnessError
 from .reporters import console_summary, write_reports
+from .scaffold import scaffold_from_transcript
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,6 +36,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     inspect = sub.add_parser("inspect", help="print normalized transcript JSON")
     inspect.add_argument("transcript")
+
+    scaffold = sub.add_parser("scaffold", help="generate replay config and fixtures from a transcript")
+    scaffold.add_argument("transcript", help="JSON or JSONL transcript file")
+    scaffold.add_argument("-o", "--output-dir", required=True, help="directory for generated replay files")
+    scaffold.add_argument("--name", default="tool-call-replay", help="replay contract name")
     return parser
 
 
@@ -52,6 +58,10 @@ def main(argv=None) -> int:
 
             calls = [call.to_dict() for call in load_transcript(args.transcript)]
             print(json.dumps(calls, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "scaffold":
+            created = scaffold_from_transcript(args.transcript, args.output_dir, args.name)
+            print(json.dumps(created, ensure_ascii=False, indent=2))
             return 0
         if args.command == "run":
             result = _run(args)

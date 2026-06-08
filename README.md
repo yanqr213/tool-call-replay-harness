@@ -39,6 +39,16 @@ PYTHONPATH=src python -m tool_call_replay_harness.cli --version
 tcrh run -c examples/configs/codex_success.json
 ```
 
+从真实 transcript 一键生成 replay 契约：
+
+```bash
+tcrh scaffold examples/transcripts/codex_success.json \
+  --name codex-success \
+  --output-dir replay/codex-success
+
+tcrh run -c replay/codex-success/config.json
+```
+
 或者显式传入文件：
 
 ```bash
@@ -85,6 +95,17 @@ tcrh run -t transcript.jsonl -f fixtures.json -a assertions.json
 tcrh inspect examples/transcripts/retry_error_recovery.jsonl
 ```
 
+### `scaffold`
+
+把已有 transcript 转成可提交到仓库的 replay 契约：
+
+```bash
+tcrh scaffold path/to/agent-run.jsonl --name checkout-flow --output-dir replay/checkout-flow
+tcrh run -c replay/checkout-flow/config.json
+```
+
+适合在第一次成功跑完 agent 后，把行为固定成回归测试；之后 prompt、模型、工具实现或 MCP server 变更时，都可以用同一份契约检查是否退化。
+
 ### `validate-config`
 
 ```bash
@@ -94,7 +115,10 @@ tcrh validate-config examples/configs/codex_success.json
 ## Python API
 
 ```python
-from tool_call_replay_harness import ReplayHarness, run_from_config
+from tool_call_replay_harness import ReplayHarness, run_from_config, scaffold_from_transcript
+
+created = scaffold_from_transcript("examples/transcripts/codex_success.json", "replay/codex-success", "codex-success")
+result = run_from_config(created["config"])
 
 result = run_from_config("examples/configs/codex_success.json")
 assert result.passed
@@ -421,6 +445,16 @@ PYTHONPATH=src python -m tool_call_replay_harness.cli --version
 tcrh run -c examples/configs/codex_success.json
 ```
 
+Generate a replay contract from an existing transcript:
+
+```bash
+tcrh scaffold examples/transcripts/codex_success.json \
+  --name codex-success \
+  --output-dir replay/codex-success
+
+tcrh run -c replay/codex-success/config.json
+```
+
 Explicit files:
 
 ```bash
@@ -465,6 +499,17 @@ Options:
 tcrh inspect examples/transcripts/retry_error_recovery.jsonl
 ```
 
+### `scaffold`
+
+Turn an existing transcript into a repository-ready replay contract:
+
+```bash
+tcrh scaffold path/to/agent-run.jsonl --name checkout-flow --output-dir replay/checkout-flow
+tcrh run -c replay/checkout-flow/config.json
+```
+
+This is useful after the first successful agent run. Commit the generated config and fixtures, then use them as a regression test when prompts, models, tool implementations, or MCP servers change.
+
 ### `validate-config`
 
 ```bash
@@ -474,7 +519,10 @@ tcrh validate-config examples/configs/codex_success.json
 ## Python API
 
 ```python
-from tool_call_replay_harness import ReplayHarness, run_from_config
+from tool_call_replay_harness import ReplayHarness, run_from_config, scaffold_from_transcript
+
+created = scaffold_from_transcript("examples/transcripts/codex_success.json", "replay/codex-success", "codex-success")
+result = run_from_config(created["config"])
 
 result = run_from_config("examples/configs/codex_success.json")
 assert result.passed
