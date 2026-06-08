@@ -1,0 +1,20 @@
+{
+  "strict": true,
+  "responses": [
+    {
+      "tool": "web.search",
+      "input_contains": {"q": "OpenAI Apps SDK"},
+      "output_contains": {"results": [{"title": "Apps SDK reference"}]}
+    },
+    {
+      "tool": "fs.read",
+      "input": {"path": "README.md"},
+      "output_contains": {"text": "project readme"}
+    },
+    {
+      "tool": "shell.exec",
+      "input_contains": {"command": "python -m unittest"},
+      "output": {"exit_code": 0, "stdout": "OK"}
+    }
+  ]
+}

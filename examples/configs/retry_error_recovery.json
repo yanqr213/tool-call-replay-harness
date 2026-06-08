@@ -1,0 +1,24 @@
+{
+  "name": "retry-error-recovery",
+  "transcript": "../transcripts/retry_error_recovery.jsonl",
+  "assertions": {
+    "order": ["http.fetch", "http.fetch", "json.parse"],
+    "retries": {
+      "max_attempts": 3,
+      "require_retry_after_error": true
+    },
+    "errors": {
+      "allow": true,
+      "max": 1,
+      "recovery": {
+        "within_calls": 1,
+        "tool": "http.fetch",
+        "require_success": true
+      }
+    },
+    "budget": {
+      "max_calls": 4,
+      "max_duration_ms": 1000
+    }
+  }
+}

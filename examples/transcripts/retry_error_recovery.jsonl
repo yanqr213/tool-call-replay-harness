@@ -1,0 +1,3 @@
+{"id":"fetch-1","tool":"http.fetch","input":{"url":"mock://fixture/api"},"error":"timeout","duration_ms":500,"attempt":1,"retry_group":"fetch-api"}
+{"id":"fetch-2","tool":"http.fetch","input":{"url":"mock://fixture/api"},"output":{"status":200,"json":{"ok":true}},"duration_ms":150,"attempt":2,"retry_group":"fetch-api"}
+{"id":"parse-1","tool":"json.parse","input":{"path":"response.body"},"output":{"ok":true},"duration_ms":7}

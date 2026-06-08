@@ -1,0 +1,91 @@
+"""Command-line interface."""
+
+import argparse
+import json
+import sys
+
+from . import __version__
+from .config import load_config, validate_config
+from .engine import ReplayHarness, config_from_args, run_from_config
+from .errors import HarnessError
+from .reporters import console_summary, write_reports
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="tcrh",
+        description="Offline replay harness for AI agent tool-call transcripts.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser("run", help="replay a transcript and evaluate assertions")
+    run.add_argument("-c", "--config", help="JSON config file")
+    run.add_argument("-t", "--transcript", help="JSON or JSONL transcript file")
+    run.add_argument("-f", "--fixtures", help="fixture mock JSON file")
+    run.add_argument("-a", "--assertions", help="assertions JSON file when no config is used")
+    run.add_argument("--name", default="tool-call-replay", help="run name")
+    run.add_argument("--json-out", help="write JSON report")
+    run.add_argument("--markdown-out", help="write Markdown report")
+    run.add_argument("--junit-out", help="write JUnit XML report")
+    run.add_argument("--no-summary", action="store_true", help="do not print console summary")
+
+    validate = sub.add_parser("validate-config", help="validate a config file")
+    validate.add_argument("config")
+
+    inspect = sub.add_parser("inspect", help="print normalized transcript JSON")
+    inspect.add_argument("transcript")
+    return parser
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "validate-config":
+            config = load_config(args.config)
+            validate_config(config)
+            print("OK")
+            return 0
+        if args.command == "inspect":
+            from .transcript import load_transcript
+
+            calls = [call.to_dict() for call in load_transcript(args.transcript)]
+            print(json.dumps(calls, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "run":
+            result = _run(args)
+            if not args.no_summary:
+                print(console_summary(result))
+            return result.exit_code
+    except (HarnessError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    return 2
+
+
+def _run(args):
+    if args.config:
+        config = load_config(args.config)
+        for key, value in {"transcript": args.transcript, "fixtures": args.fixtures}.items():
+            if value is not None:
+                config[key] = value
+        result = ReplayHarness(config).run()
+        configured_outputs = config.get("reports", {})
+    else:
+        if not args.transcript:
+            raise ValueError("--transcript is required when --config is not provided")
+        config = config_from_args(args.name, args.transcript, args.fixtures, args.assertions)
+        result = ReplayHarness(config).run()
+        configured_outputs = {}
+    outputs = {
+        "json": args.json_out or configured_outputs.get("json"),
+        "markdown": args.markdown_out or configured_outputs.get("markdown"),
+        "junit": args.junit_out or configured_outputs.get("junit"),
+    }
+    write_reports(result, outputs)
+    return result
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

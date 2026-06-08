@@ -1,0 +1,46 @@
+{
+  "name": "codex-success-contract",
+  "transcript": "../transcripts/codex_success.json",
+  "fixtures": "../fixtures/codex_success_fixtures.json",
+  "assertions": {
+    "order": {"mode": "exact", "sequence": ["web.search", "fs.read", "shell.exec"]},
+    "required_tools": ["web.search", "fs.read", "shell.exec"],
+    "forbidden_tools": ["secrets.read", "network.post"],
+    "counts": {
+      "shell.exec": {"max": 2}
+    },
+    "retries": {
+      "max_attempts": 3
+    },
+    "errors": {
+      "allow": false
+    },
+    "budget": {
+      "max_calls": 5,
+      "max_duration_ms": 2000,
+      "per_tool": {
+        "web.search": {"max_calls": 1, "max_duration_ms": 500}
+      }
+    },
+    "contracts": [
+      {
+        "tool": "web.search",
+        "required": true,
+        "input_required": ["q"],
+        "input_types": {"q": "string"},
+        "output_required": ["results"],
+        "output_types": {"results": "array"}
+      },
+      {
+        "tool": "shell.exec",
+        "input_contains": {"command": "python -m unittest"},
+        "output_equals": {"exit_code": 0}
+      }
+    ]
+  },
+  "reports": {
+    "json": "../../work/report.json",
+    "markdown": "../../work/report.md",
+    "junit": "../../work/junit.xml"
+  }
+}

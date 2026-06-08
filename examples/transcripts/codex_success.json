@@ -1,0 +1,25 @@
+{
+  "calls": [
+    {
+      "id": "search-1",
+      "tool": "web.search",
+      "input": {"q": "OpenAI Apps SDK MCP tool metadata"},
+      "output": {"results": [{"title": "Apps SDK reference", "url": "https://developers.openai.com/"}]},
+      "duration_ms": 120
+    },
+    {
+      "id": "read-1",
+      "tool": "fs.read",
+      "input": {"path": "README.md"},
+      "output": {"text": "project readme"},
+      "duration_ms": 18
+    },
+    {
+      "id": "shell-1",
+      "tool": "shell.exec",
+      "input": {"command": "python -m unittest"},
+      "output": {"exit_code": 0, "stdout": "OK"},
+      "duration_ms": 980
+    }
+  ]
+}
