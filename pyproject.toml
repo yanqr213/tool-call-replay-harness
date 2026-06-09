@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tool-call-replay-harness"
-version = "0.2.0"
+version = "0.3.0"
 description = "Offline replay and assertion harness for AI agent tool-call transcripts."
 readme = "README.md"
 requires-python = ">=3.9"

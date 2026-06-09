@@ -39,6 +39,9 @@ class ProjectTests(unittest.TestCase):
             },
         )
 
+    def secret(self, label="secret"):
+        return "sk-" + label + "_abcdefghijklmnopqrstuvwxyz"
+
     def test_fixture_exact_match_passes(self):
         fixtures = self.write_json("fixtures.json", {"responses": [{"tool": "search", "input": {"q": "weather"}, "output": {"ok": True}}]})
         fs = load_fixtures(fixtures)
@@ -188,6 +191,46 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("search", out.getvalue())
 
+    def test_cli_inspect_redact(self):
+        transcript = self.write_json(
+            "secret-transcript.json",
+            {"calls": [{"tool": "http.fetch", "input": {"authorization": "Bearer " + self.secret("secret")}}]},
+        )
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main(["inspect", transcript, "--redact"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("http.fetch", out.getvalue())
+        self.assertNotIn("sk-secret", out.getvalue())
+
+    def test_cli_redact_writes_output_and_check_fails_on_sensitive_values(self):
+        transcript = self.write_json(
+            "raw.json",
+            {"calls": [{"tool": "http.fetch", "input": {"url": "https://api.example.com?api_key=abc123"}}]},
+        )
+        output = str(self.root / "safe.json")
+        summary = str(self.root / "summary.json")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main(["redact", transcript, "--output", output, "--summary-out", summary, "--check"])
+
+        self.assertEqual(code, 1)
+        self.assertTrue(Path(output).exists())
+        self.assertTrue(Path(summary).exists())
+        self.assertNotIn("api_key=abc123", Path(output).read_text(encoding="utf-8"))
+        payload = json.loads(out.getvalue())
+        self.assertGreater(payload["redaction_count"], 0)
+
+    def test_cli_redact_check_passes_when_clean(self):
+        transcript = self.write_json("clean.json", {"calls": [{"tool": "read", "input": {"path": "README.md"}}]})
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main(["redact", transcript, "--check"])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["redaction_count"], 0)
+
     def test_scaffold_generates_runnable_contract(self):
         transcript = self.sample_transcript()
         created = scaffold_from_transcript(transcript, str(self.root / "replay"), "sample-contract")
@@ -207,6 +250,22 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(code, 0)
         payload = json.loads(out.getvalue())
         self.assertTrue(Path(payload["config"]).exists())
+        self.assertEqual(main(["run", "-c", payload["config"], "--no-summary"]), 0)
+
+    def test_cli_scaffold_redact_generates_safe_contract(self):
+        transcript = self.write_json(
+            "raw-secret.json",
+            {"calls": [{"tool": "http.fetch", "input": {"authorization": "Bearer " + self.secret("safe")}, "output": {"status": 200}}]},
+        )
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main(["scaffold", transcript, "--output-dir", str(self.root / "safe-generated"), "--name", "safe-contract", "--redact"])
+
+        self.assertEqual(code, 0)
+        payload = json.loads(out.getvalue())
+        self.assertTrue(Path(payload["redacted_transcript"]).exists())
+        self.assertTrue(Path(payload["redaction_report"]).exists())
+        self.assertNotIn("sk-safe", Path(payload["fixtures"]).read_text(encoding="utf-8"))
         self.assertEqual(main(["run", "-c", payload["config"], "--no-summary"]), 0)
 
     def test_cli_missing_transcript_exit_two(self):

@@ -26,3 +26,13 @@ jobs:
         run: |
           tcrh scaffold examples/transcripts/codex_success.json --name codex-success --output-dir generated/replay
           tcrh run -c generated/replay/config.json --no-summary
+      - name: Redact and scaffold safe replay
+        run: |
+          set +e
+          tcrh redact examples/transcripts/redaction_sample.jsonl --output generated/redaction/redacted.jsonl --summary-out generated/redaction/summary.json --check
+          code=$?
+          set -e
+          test "$code" -eq 1
+          python -m json.tool generated/redaction/summary.json > /dev/null
+          tcrh scaffold examples/transcripts/redaction_sample.jsonl --name safe-redaction --output-dir generated/safe-replay --redact
+          tcrh run -c generated/safe-replay/config.json --no-summary

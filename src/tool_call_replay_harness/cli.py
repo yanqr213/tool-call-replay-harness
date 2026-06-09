@@ -8,6 +8,7 @@ from . import __version__
 from .config import load_config, validate_config
 from .engine import ReplayHarness, config_from_args, run_from_config
 from .errors import HarnessError
+from .redaction import redact_transcript_file, redact_value
 from .reporters import console_summary, write_reports
 from .scaffold import scaffold_from_transcript
 
@@ -36,11 +37,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     inspect = sub.add_parser("inspect", help="print normalized transcript JSON")
     inspect.add_argument("transcript")
+    inspect.add_argument("--redact", action="store_true", help="redact sensitive values before printing")
+
+    redact = sub.add_parser("redact", help="write a sanitized transcript copy")
+    redact.add_argument("transcript", help="JSON or JSONL transcript file")
+    redact.add_argument("-o", "--output", help="destination for the redacted transcript")
+    redact.add_argument("--summary-out", help="write redaction summary JSON")
+    redact.add_argument("--check", action="store_true", help="return 1 when sensitive values were found")
 
     scaffold = sub.add_parser("scaffold", help="generate replay config and fixtures from a transcript")
     scaffold.add_argument("transcript", help="JSON or JSONL transcript file")
     scaffold.add_argument("-o", "--output-dir", required=True, help="directory for generated replay files")
     scaffold.add_argument("--name", default="tool-call-replay", help="replay contract name")
+    scaffold.add_argument("--redact", action="store_true", help="write a redacted transcript and build fixtures from it")
     return parser
 
 
@@ -57,10 +66,27 @@ def main(argv=None) -> int:
             from .transcript import load_transcript
 
             calls = [call.to_dict() for call in load_transcript(args.transcript)]
+            if args.redact:
+                calls, _summary = redact_value(calls)
             print(json.dumps(calls, ensure_ascii=False, indent=2))
             return 0
+        if args.command == "redact":
+            result = redact_transcript_file(args.transcript, args.output)
+            summary = {
+                "input": result["input"],
+                "output": result["output"],
+                **result["summary"],
+            }
+            if args.summary_out:
+                with open(args.summary_out, "w", encoding="utf-8") as handle:
+                    json.dump(summary, handle, ensure_ascii=False, indent=2, sort_keys=True)
+                    handle.write("\n")
+            print(json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True))
+            if args.check and summary["redaction_count"]:
+                return 1
+            return 0
         if args.command == "scaffold":
-            created = scaffold_from_transcript(args.transcript, args.output_dir, args.name)
+            created = scaffold_from_transcript(args.transcript, args.output_dir, args.name, redact=args.redact)
             print(json.dumps(created, ensure_ascii=False, indent=2))
             return 0
         if args.command == "run":

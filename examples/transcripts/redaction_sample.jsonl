@@ -1,0 +1,2 @@
+{"id":"search-1","tool":"http.fetch","input":{"url":"https://docs.python.org/3/library/json.html?api_key=sample-secret","authorization":"Bearer sample-token-for-redaction"},"output":{"status":200,"contact":"dev@example.internal"},"duration_ms":42}
+{"id":"mcp-1","tool":"mcp.call","input":{"endpoint":"http://10.0.0.5/tool","token_count":128},"output":{"ok":true},"duration_ms":8}

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 - 2026-06-09
+
+- Added `tcrh redact` for writing sanitized JSON/JSONL transcript copies and redaction summaries.
+- Added `--check` redaction mode for CI guards that fail when raw transcripts contain sensitive values.
+- Added `tcrh inspect --redact` for safe normalized transcript debugging.
+- Added `tcrh scaffold --redact`, which generates a redacted transcript, `redaction-report.json`, strict fixtures, config, and README from sanitized data.
+- Added stable recursive redaction for sensitive field names, Authorization headers, common token patterns, emails, private URLs, URL userinfo, and sensitive public URL query parameters.
+- Exported redaction helpers in the Python API.
+- Added redaction examples, CI smoke coverage, and tests for safe scaffold replayability.
+
 ## 0.2.0 - 2026-06-09
 
 - Added `tcrh scaffold` to generate replay contracts from existing JSON/JSONL tool-call transcripts.

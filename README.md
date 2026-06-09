@@ -49,6 +49,24 @@ tcrh scaffold examples/transcripts/codex_success.json \
 tcrh run -c replay/codex-success/config.json
 ```
 
+从真实 transcript 生成可提交的安全 replay 契约：
+
+```bash
+tcrh redact artifacts/latest-transcript.jsonl \
+  --output work/latest-transcript.redacted.jsonl \
+  --summary-out work/redaction-summary.json \
+  --check
+
+tcrh scaffold artifacts/latest-transcript.jsonl \
+  --name checkout-flow \
+  --output-dir replay/checkout-flow \
+  --redact
+
+tcrh run -c replay/checkout-flow/config.json
+```
+
+`redact --check` 发现敏感值时返回 `1`，适合 CI 阻止原始 transcript 入库；`scaffold --redact` 会写出脱敏后的 transcript、`redaction-report.json`、strict fixtures 和 config。
+
 或者显式传入文件：
 
 ```bash
@@ -93,7 +111,28 @@ tcrh run -t transcript.jsonl -f fixtures.json -a assertions.json
 
 ```bash
 tcrh inspect examples/transcripts/retry_error_recovery.jsonl
+tcrh inspect artifacts/latest-transcript.jsonl --redact
 ```
+
+`--redact` 会在打印前递归处理 `input`、`output`、`error`、`metadata`，适合安全调试真实 transcript。
+
+### `redact`
+
+把真实 transcript 脱敏成可提交副本：
+
+```bash
+tcrh redact artifacts/latest-transcript.jsonl \
+  --output replay/latest-transcript.redacted.jsonl \
+  --summary-out replay/redaction-summary.json
+```
+
+常用参数：
+
+- `-o, --output`: 写出脱敏后的 JSON/JSONL transcript。
+- `--summary-out`: 写出脱敏摘要 JSON。
+- `--check`: 发现需要脱敏的内容时返回 `1`；无敏感命中返回 `0`；解析/输入错误返回 `2`。
+
+内置规则会处理敏感字段名、Authorization header、常见 token 形态、邮箱、私有 URL、URL 用户名密码，以及公共 URL query 中的 `token`、`api_key`、`signature` 等参数。同一个原始值在同一次运行中会映射到稳定占位符，避免破坏 strict fixture 去重。
 
 ### `scaffold`
 
@@ -101,10 +140,13 @@ tcrh inspect examples/transcripts/retry_error_recovery.jsonl
 
 ```bash
 tcrh scaffold path/to/agent-run.jsonl --name checkout-flow --output-dir replay/checkout-flow
+tcrh scaffold path/to/agent-run.jsonl --name checkout-flow --output-dir replay/checkout-flow --redact
 tcrh run -c replay/checkout-flow/config.json
 ```
 
 适合在第一次成功跑完 agent 后，把行为固定成回归测试；之后 prompt、模型、工具实现或 MCP server 变更时，都可以用同一份契约检查是否退化。
+
+使用 `--redact` 时，生成的 `config.json` 会指向脱敏后的 transcript，`fixtures.json` 也从脱敏数据生成；这样生成物默认更适合提交到仓库。
 
 ### `validate-config`
 
@@ -362,6 +404,17 @@ tcrh run \
   --junit-out test-results/tool-call-replay.xml
 ```
 
+推荐在提交 replay fixture 前增加脱敏检查：
+
+```bash
+tcrh redact artifacts/latest-transcript.jsonl \
+  --output artifacts/latest-transcript.redacted.jsonl \
+  --summary-out artifacts/redaction-summary.json \
+  --check
+```
+
+如果 `--check` 返回 `1`，说明原始 transcript 中存在可脱敏内容；CI 可以上传 summary 作为 artifact，同时阻止未脱敏文件进入仓库。
+
 ## Agent/工具开发集成建议
 
 - Codex/Claude Code：把 shell、文件、网络、MCP 调用记录成 JSONL，每个工具调用一行。
@@ -375,7 +428,8 @@ tcrh run \
 - 只支持 JSON/JSONL transcript；YAML、HAR、protobuf 需要先转换。
 - 子集匹配是结构化包含，不支持 JSON Schema 全量语义。
 - 时间预算依赖 transcript 中记录的耗时；没有耗时的调用按 0ms 统计。
-- 不内置脱敏器。生产 transcript 进入仓库前请自行移除 token、密钥、个人信息。
+- 内置脱敏器基于规则，不是 DLP 或完整语义安全审计；生产 transcript 进入仓库前仍应人工审查脱敏文件和 `redaction-summary.json`。
+- 默认不会脱敏普通文件路径或公共文档 URL，以保留 replay 价值；如路径本身敏感，请在录制侧或提交前额外处理。
 
 ## 开发指南
 
@@ -392,6 +446,7 @@ tcrh run -c examples/configs/codex_success.json
 - `src/tool_call_replay_harness/assertions.py`: 顺序、重试、错误、预算、契约断言。
 - `src/tool_call_replay_harness/engine.py`: 回放编排与统计。
 - `src/tool_call_replay_harness/reporters.py`: JSON、Markdown、JUnit 输出。
+- `src/tool_call_replay_harness/redaction.py`: transcript 脱敏与安全 scaffold 支撑。
 - `src/tool_call_replay_harness/cli.py`: 命令行入口。
 - `tests/`: 标准库 `unittest` 测试。
 
@@ -455,6 +510,24 @@ tcrh scaffold examples/transcripts/codex_success.json \
 tcrh run -c replay/codex-success/config.json
 ```
 
+Generate a repository-safe replay contract from a real transcript:
+
+```bash
+tcrh redact artifacts/latest-transcript.jsonl \
+  --output work/latest-transcript.redacted.jsonl \
+  --summary-out work/redaction-summary.json \
+  --check
+
+tcrh scaffold artifacts/latest-transcript.jsonl \
+  --name checkout-flow \
+  --output-dir replay/checkout-flow \
+  --redact
+
+tcrh run -c replay/checkout-flow/config.json
+```
+
+`redact --check` returns `1` when sensitive values were found, which makes it useful as a CI guard before committing replay fixtures.
+
 Explicit files:
 
 ```bash
@@ -497,7 +570,26 @@ Options:
 
 ```bash
 tcrh inspect examples/transcripts/retry_error_recovery.jsonl
+tcrh inspect artifacts/latest-transcript.jsonl --redact
 ```
+
+### `redact`
+
+Write a sanitized JSON/JSONL transcript copy:
+
+```bash
+tcrh redact artifacts/latest-transcript.jsonl \
+  --output replay/latest-transcript.redacted.jsonl \
+  --summary-out replay/redaction-summary.json
+```
+
+Options:
+
+- `-o, --output`: write the redacted transcript.
+- `--summary-out`: write a JSON redaction summary.
+- `--check`: return `1` when redactions were needed, `0` when clean, and `2` on input or parsing errors.
+
+The redactor handles sensitive field names, Authorization headers, common token shapes, email addresses, private URLs, URL userinfo, and sensitive public URL query parameters such as `token`, `api_key`, and `signature`. Identical source values map to stable placeholders within one run so strict fixture matching and deduplication remain useful.
 
 ### `scaffold`
 
@@ -505,10 +597,13 @@ Turn an existing transcript into a repository-ready replay contract:
 
 ```bash
 tcrh scaffold path/to/agent-run.jsonl --name checkout-flow --output-dir replay/checkout-flow
+tcrh scaffold path/to/agent-run.jsonl --name checkout-flow --output-dir replay/checkout-flow --redact
 tcrh run -c replay/checkout-flow/config.json
 ```
 
 This is useful after the first successful agent run. Commit the generated config and fixtures, then use them as a regression test when prompts, models, tool implementations, or MCP servers change.
+
+With `--redact`, the generated config points at a redacted transcript and fixtures are built from redacted data. The scaffold also writes `redaction-report.json`.
 
 ### `validate-config`
 
@@ -766,6 +861,17 @@ tcrh run \
   --junit-out test-results/tool-call-replay.xml
 ```
 
+Before committing replay fixtures, add a redaction guard:
+
+```bash
+tcrh redact artifacts/latest-transcript.jsonl \
+  --output artifacts/latest-transcript.redacted.jsonl \
+  --summary-out artifacts/redaction-summary.json \
+  --check
+```
+
+If `--check` returns `1`, the raw transcript contained redaction hits. Upload the summary as a CI artifact and commit the redacted transcript or use `tcrh scaffold --redact`.
+
 ## Agent and Tool Integration Notes
 
 - Codex / Claude Code: record shell, filesystem, network, and MCP calls as JSONL, one tool call per line.
@@ -779,7 +885,8 @@ tcrh run \
 - Only JSON/JSONL transcripts are supported. Convert YAML, HAR, or protobuf first.
 - Subset matching is structural containment, not full JSON Schema validation.
 - Time budgets depend on transcript duration fields; missing durations count as `0ms`.
-- No built-in redaction. Remove tokens, secrets, private URLs, and personal data before committing transcripts.
+- Built-in redaction is rule-based, not a complete DLP or semantic security audit. Review redacted files and `redaction-summary.json` before committing production transcripts.
+- Ordinary file paths and public documentation URLs are not redacted by default so replay fixtures remain useful. Redact sensitive path names at capture time or before commit when needed.
 
 ## Development
 
@@ -796,6 +903,7 @@ Project layout:
 - `src/tool_call_replay_harness/assertions.py`: order, retry, error, budget, and contract assertions.
 - `src/tool_call_replay_harness/engine.py`: replay orchestration and statistics.
 - `src/tool_call_replay_harness/reporters.py`: JSON, Markdown, and JUnit output.
+- `src/tool_call_replay_harness/redaction.py`: transcript redaction and safe scaffold support.
 - `src/tool_call_replay_harness/cli.py`: command-line entry point.
 - `tests/`: standard-library `unittest` test suite.
 

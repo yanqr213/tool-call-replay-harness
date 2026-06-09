@@ -8,29 +8,55 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from .models import ToolCall
+from .redaction import redact_transcript_file
 from .transcript import load_transcript
 
 
-def scaffold_from_transcript(transcript_path: str, output_dir: str, name: str = "tool-call-replay") -> Dict[str, str]:
+def scaffold_from_transcript(
+    transcript_path: str,
+    output_dir: str,
+    name: str = "tool-call-replay",
+    *,
+    redact: bool = False,
+) -> Dict[str, str]:
     """Create config, fixture and README files for a transcript replay contract."""
 
-    calls = load_transcript(transcript_path)
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     transcript = Path(transcript_path)
+    replay_transcript = transcript
+    redaction_summary: Dict[str, Any] = {"enabled": False, "redaction_count": 0, "by_type": {}}
+    if redact:
+        replay_transcript = out / f"{transcript.stem}.redacted{transcript.suffix}"
+        redaction = redact_transcript_file(str(transcript), str(replay_transcript))
+        redaction_summary = {"enabled": True, **redaction["summary"]}
+
+    calls = load_transcript(str(replay_transcript))
     fixture_path = out / "fixtures.json"
     config_path = out / "config.json"
     readme_path = out / "README.md"
-    config = _build_config(name, transcript, fixture_path, calls)
+    redaction_report_path = out / "redaction-report.json"
+    config = _build_config(name, replay_transcript, fixture_path, calls)
     fixture = _build_fixtures(calls)
     fixture_path.write_text(json.dumps(fixture, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    readme_path.write_text(_render_readme(name, transcript, calls), encoding="utf-8")
-    return {
+    readme_path.write_text(_render_readme(name, transcript, replay_transcript, calls, redaction_summary), encoding="utf-8")
+    created = {
         "config": str(config_path),
         "fixtures": str(fixture_path),
         "readme": str(readme_path),
     }
+    if redact:
+        report = {
+            "enabled": True,
+            "source_transcript": str(transcript),
+            "redacted_transcript": str(replay_transcript),
+            "summary": redaction_summary,
+        }
+        redaction_report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        created["redacted_transcript"] = str(replay_transcript)
+        created["redaction_report"] = str(redaction_report_path)
+    return created
 
 
 def _build_config(name: str, transcript: Path, fixture_path: Path, calls: List[ToolCall]) -> Dict[str, Any]:
@@ -150,7 +176,13 @@ def _relative_or_absolute(path: Path, base: Path) -> str:
         return str(path.resolve())
 
 
-def _render_readme(name: str, transcript: Path, calls: List[ToolCall]) -> str:
+def _render_readme(
+    name: str,
+    source_transcript: Path,
+    replay_transcript: Path,
+    calls: List[ToolCall],
+    redaction_summary: Dict[str, Any],
+) -> str:
     tools = Counter(call.tool for call in calls)
     lines = [
         f"# {name}",
@@ -171,11 +203,27 @@ def _render_readme(name: str, transcript: Path, calls: List[ToolCall]) -> str:
         "",
         "## Source Transcript",
         "",
-        f"- `{transcript}`",
+        f"- Original: `{source_transcript}`",
+        f"- Replay input: `{replay_transcript}`",
         "",
-        "## Tool Counts",
+        "## Redaction",
         "",
+        f"- Enabled: `{str(bool(redaction_summary.get('enabled'))).lower()}`",
+        f"- Redactions: `{int(redaction_summary.get('redaction_count', 0))}`",
     ]
+    by_type = redaction_summary.get("by_type") or {}
+    if by_type:
+        lines.append("- By type:")
+        lines.extend(f"  - `{kind}`: {count}" for kind, count in sorted(by_type.items()))
+    else:
+        lines.append("- By type: none")
+    lines.extend(
+        [
+            "",
+            "## Tool Counts",
+            "",
+        ]
+    )
     lines.extend(f"- `{tool}`: {count}" for tool, count in sorted(tools.items()))
     lines.extend(
         [
